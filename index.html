@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LaCam - La Camera</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <header>
+            <h1>LaCam</h1>
+            <p class="subtitle">La Camera - Your Creative Camera Studio</p>
+        </header>
+
+        <main>
+            <div class="camera-section">
+                <div class="canvas-container">
+                    <canvas id="videoCanvas"></canvas>
+                    <canvas id="drawCanvas"></canvas>
+                    <div id="textOverlays" class="text-overlays"></div>
+                </div>
+            </div>
+
+            <div class="controls-panel">
+                <div class="control-group">
+                    <h3>Aspect Ratio</h3>
+                    <div class="button-group">
+                        <button id="ratio16x9" class="btn btn-primary active">16:9</button>
+                        <button id="ratio1x1" class="btn btn-primary">1:1</button>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <h3>Filters</h3>
+                    <select id="filterSelect" class="select-control">
+                        <option value="none">None</option>
+                        <option value="vintage">Vintage</option>
+                        <option value="sepia">Sepia</option>
+                        <option value="blackwhite">Black & White</option>
+                        <option value="vibrant">Vibrant</option>
+                        <option value="cool">Cool Tone</option>
+                        <option value="warm">Warm Tone</option>
+                        <option value="invert">Invert</option>
+                        <option value="posterize">Posterize</option>
+                        <option value="cyanotype">Cyanotype</option>
+                        <option value="noir">Noir</option>
+                        <option value="saturated">Saturated</option>
+                        <option value="desaturated">Desaturated</option>
+                        <option value="highcontrast">High Contrast</option>
+                        <option value="lowcontrast">Low Contrast</option>
+                        <option value="redtint">Red Tint</option>
+                        <option value="greentint">Green Tint</option>
+                        <option value="bluetint">Blue Tint</option>
+                        <option value="solarize">Solarize</option>
+                        <option value="emboss">Emboss</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <h3>Lenses</h3>
+                    <select id="lensSelect" class="select-control">
+                        <option value="none">None</option>
+                        <option value="fisheye">Fisheye</option>
+                        <option value="bulge">Bulge</option>
+                        <option value="pinch">Pinch</option>
+                        <option value="swirl">Swirl</option>
+                        <option value="blur">Blur</option>
+                        <option value="pixelate">Pixelate</option>
+                        <option value="tunnel">Tunnel</option>
+                        <option value="wave">Wave</option>
+                        <option value="kaleidoscope">Kaleidoscope</option>
+                        <option value="mirror">Mirror</option>
+                        <option value="ripple">Ripple</option>
+                        <option value="zoom">Zoom</option>
+                        <option value="square">Square</option>
+                        <option value="root">Root</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <h3>Capture</h3>
+                    <button id="captureBtn" class="btn btn-capture">📸 Take Photo</button>
+                    <button id="unfreezeBtn" class="btn btn-secondary" style="display: none; margin-top: 10px;">Unfreeze</button>
+                </div>
+
+                <div class="control-group" id="drawingGroup" style="display: none;">
+                    <h3>Drawing</h3>
+                    <div class="button-group">
+                        <button id="drawMode" class="btn btn-secondary">Draw</button>
+                        <button id="textMode" class="btn btn-secondary">Add Text</button>
+                        <button id="clearDraw" class="btn btn-danger">Clear Drawing</button>
+                    </div>
+                    <div class="draw-controls" id="drawControls" style="display: none;">
+                        <label>Brush Size: <span id="brushSizeValue">5</span>px</label>
+                        <input type="range" id="brushSize" min="1" max="50" value="5">
+                        <input type="color" id="brushColor" value="#000000">
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <h3>Save</h3>
+                    <div class="button-group save-buttons">
+                        <button id="saveCleanPNG" class="btn btn-success">Save Clean PNG</button>
+                        <button id="saveCleanJPG" class="btn btn-success">Save Clean JPG</button>
+                        <button id="saveDrawnPNG" class="btn btn-success">Save Drawn PNG</button>
+                        <button id="saveDrawnJPG" class="btn btn-success">Save Drawn JPG</button>
+                        <button id="copyClean" class="btn btn-info">Copy Clean</button>
+                        <button id="copyDrawn" class="btn btn-info">Copy Drawn</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="textInputModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <h3>Add Text</h3>
+            <input type="text" id="textInput" placeholder="Enter text...">
+            <div class="text-controls">
+                <label>Size: <span id="textSizeValue">24</span>px</label>
+                <input type="range" id="textSize" min="12" max="72" value="24">
+                <input type="color" id="textColor" value="#ffffff">
+            </div>
+            <div class="modal-buttons">
+                <button id="addTextBtn" class="btn btn-primary">Add Text</button>
+                <button id="cancelTextBtn" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
+
