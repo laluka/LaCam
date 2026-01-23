@@ -19,6 +19,13 @@ class LaCam {
         this.animationFrame = null;
         this.isFrozen = false;
         this.frozenImage = null;
+        this.autoCaptureInterval = null;
+        this.isAutoCapturing = false;
+        this.captureDelay = 1; // seconds
+        this.capturedImages = [];
+        this.selectedImage = null; // Currently selected gallery image
+        this.selectedImageDataUrl = null;
+        this.selectedImageElement = null; // Cached image element for rendering
         
         this.init();
     }
@@ -28,6 +35,9 @@ class LaCam {
         this.setupEventListeners();
         this.setupCanvas();
         this.startRenderLoop();
+        
+        // Initialize delay display
+        document.getElementById('delayValue').textContent = this.captureDelay;
     }
     
     async setupCamera() {
@@ -87,6 +97,18 @@ class LaCam {
         // Capture
         document.getElementById('captureBtn').addEventListener('click', () => this.capturePhoto());
         document.getElementById('unfreezeBtn').addEventListener('click', () => this.unfreeze());
+        
+        // Auto-capture delay
+        document.getElementById('captureDelay').addEventListener('input', (e) => {
+            this.captureDelay = parseFloat(e.target.value);
+            document.getElementById('delayValue').textContent = this.captureDelay;
+        });
+        
+        // Auto-capture toggle
+        document.getElementById('autoCaptureBtn').addEventListener('click', () => this.toggleAutoCapture());
+        
+        // Wipe all
+        document.getElementById('wipeAllBtn').addEventListener('click', () => this.wipeAll());
         
         // Drawing
         document.getElementById('drawMode').addEventListener('click', () => this.toggleDrawMode());
@@ -216,6 +238,11 @@ class LaCam {
     }
     
     unfreeze() {
+        // Stop auto-capture if running
+        if (this.isAutoCapturing) {
+            this.stopAutoCapture();
+        }
+        
         this.isFrozen = false;
         this.frozenImage = null;
         document.getElementById('captureBtn').style.display = 'block';
@@ -227,6 +254,223 @@ class LaCam {
         document.getElementById('textMode').classList.remove('active');
         document.getElementById('drawControls').style.display = 'none';
         this.clearDrawing();
+    }
+    
+    toggleAutoCapture() {
+        if (this.isAutoCapturing) {
+            this.stopAutoCapture();
+        } else {
+            this.startAutoCapture();
+        }
+    }
+    
+    startAutoCapture() {
+        if (this.isFrozen) {
+            alert('Please unfreeze the camera first before starting auto-capture!');
+            return;
+        }
+        
+        this.isAutoCapturing = true;
+        const btn = document.getElementById('autoCaptureBtn');
+        btn.textContent = 'Stop Auto-Capture';
+        btn.classList.add('active');
+        
+        // Take first capture immediately
+        this.captureToGallery();
+        
+        // Then set up interval
+        this.autoCaptureInterval = setInterval(() => {
+            this.captureToGallery();
+        }, this.captureDelay * 1000);
+    }
+    
+    stopAutoCapture() {
+        this.isAutoCapturing = false;
+        if (this.autoCaptureInterval) {
+            clearInterval(this.autoCaptureInterval);
+            this.autoCaptureInterval = null;
+        }
+        const btn = document.getElementById('autoCaptureBtn');
+        btn.textContent = 'Start Auto-Capture';
+        btn.classList.remove('active');
+    }
+    
+    async captureToGallery() {
+        if (!this.video || this.video.readyState !== this.video.HAVE_ENOUGH_DATA) {
+            return;
+        }
+        
+        const canvas = await this.getCleanImage();
+        const dataUrl = canvas.toDataURL('image/png');
+        
+        // Create image element
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        img.className = 'gallery-image';
+        img.title = 'Click to view • Double-click to copy';
+        
+        const imageData = { img, dataUrl };
+        
+        // Add click handler to select image
+        img.addEventListener('click', () => {
+            this.selectGalleryImage(imageData);
+        });
+        
+        // Add double-click handler to copy to clipboard
+        img.addEventListener('dblclick', async (e) => {
+            e.stopPropagation();
+            try {
+                const blob = await this.dataURLToBlob(dataUrl);
+                await navigator.clipboard.write([
+                    new ClipboardItem({ [blob.type]: blob })
+                ]);
+                
+                // Visual feedback
+                img.style.opacity = '0.5';
+                setTimeout(() => {
+                    img.style.opacity = '1';
+                }, 200);
+                
+                // Show temporary notification
+                this.showNotification('Image copied to clipboard!');
+            } catch (error) {
+                console.error('Error copying to clipboard:', error);
+                this.showNotification('Failed to copy to clipboard', true);
+            }
+        });
+        
+        // Add to gallery
+        const gallery = document.getElementById('gallery');
+        gallery.appendChild(img);
+        this.capturedImages.push(imageData);
+        
+        // Show wipe all button if there are images
+        if (this.capturedImages.length > 0) {
+            document.getElementById('wipeAllBtn').style.display = 'block';
+        }
+        
+        // Scroll to bottom to show new image
+        gallery.scrollTop = gallery.scrollHeight;
+    }
+    
+    dataURLToBlob(dataURL) {
+        return new Promise((resolve) => {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            const img = new Image();
+            img.onload = () => {
+                canvas.width = img.width;
+                canvas.height = img.height;
+                ctx.drawImage(img, 0, 0);
+                canvas.toBlob((blob) => {
+                    resolve(blob);
+                }, 'image/png');
+            };
+            img.src = dataURL;
+        });
+    }
+    
+    selectGalleryImage(imageData) {
+        // Deselect previous image
+        if (this.selectedImage) {
+            this.selectedImage.img.classList.remove('selected');
+        }
+        
+        // Select new image
+        this.selectedImage = imageData;
+        this.selectedImageDataUrl = imageData.dataUrl;
+        imageData.img.classList.add('selected');
+        
+        // Load and cache the image element
+        this.selectedImageElement = new Image();
+        this.selectedImageElement.src = imageData.dataUrl;
+        
+        // Show back to camera button
+        this.showBackToCameraButton();
+        
+        // Unfreeze if frozen (to show selected image)
+        if (this.isFrozen) {
+            this.isFrozen = false;
+            this.frozenImage = null;
+            document.getElementById('captureBtn').style.display = 'block';
+            document.getElementById('unfreezeBtn').style.display = 'none';
+            document.getElementById('drawingGroup').style.display = 'none';
+        }
+    }
+    
+    deselectGalleryImage() {
+        if (this.selectedImage) {
+            this.selectedImage.img.classList.remove('selected');
+            this.selectedImage = null;
+            this.selectedImageDataUrl = null;
+            this.selectedImageElement = null;
+        }
+        this.hideBackToCameraButton();
+    }
+    
+    showBackToCameraButton() {
+        let backBtn = document.getElementById('backToCameraBtn');
+        if (!backBtn) {
+            backBtn = document.createElement('button');
+            backBtn.id = 'backToCameraBtn';
+            backBtn.className = 'btn btn-secondary';
+            backBtn.textContent = '← Back to Camera';
+            backBtn.style.marginTop = '10px';
+            backBtn.style.width = '100%';
+            backBtn.addEventListener('click', () => this.deselectGalleryImage());
+            const captureGroup = document.querySelector('.control-group');
+            const captureBtn = document.getElementById('captureBtn');
+            captureBtn.parentElement.insertBefore(backBtn, captureBtn.nextSibling);
+        }
+        backBtn.style.display = 'block';
+    }
+    
+    hideBackToCameraButton() {
+        const backBtn = document.getElementById('backToCameraBtn');
+        if (backBtn) {
+            backBtn.style.display = 'none';
+        }
+    }
+    
+    wipeAll() {
+        if (this.capturedImages.length === 0) return;
+        
+        if (confirm(`Are you sure you want to delete all ${this.capturedImages.length} captured images?`)) {
+            // Deselect if selected image is being deleted
+            this.deselectGalleryImage();
+            
+            const gallery = document.getElementById('gallery');
+            gallery.innerHTML = '';
+            this.capturedImages = [];
+            document.getElementById('wipeAllBtn').style.display = 'none';
+        }
+    }
+    
+    showNotification(message, isError = false) {
+        // Remove existing notification if any
+        const existing = document.getElementById('notification');
+        if (existing) {
+            existing.remove();
+        }
+        
+        const notification = document.createElement('div');
+        notification.id = 'notification';
+        notification.className = isError ? 'notification error' : 'notification';
+        notification.textContent = message;
+        document.body.appendChild(notification);
+        
+        // Animate in
+        setTimeout(() => {
+            notification.classList.add('show');
+        }, 10);
+        
+        // Remove after 2 seconds
+        setTimeout(() => {
+            notification.classList.remove('show');
+            setTimeout(() => {
+                notification.remove();
+            }, 300);
+        }, 2000);
     }
     
     drawVideoFrame(ctx, targetWidth, targetHeight) {
@@ -846,6 +1090,12 @@ class LaCam {
     }
     
     render() {
+        // If a gallery image is selected, show it instead of camera
+        if (this.selectedImage && this.selectedImageDataUrl) {
+            this.renderSelectedImage();
+            return;
+        }
+        
         if (this.isFrozen) {
             this.renderFrozen();
             return;
@@ -873,6 +1123,45 @@ class LaCam {
         }
     }
     
+    renderSelectedImage() {
+        if (!this.selectedImageElement || !this.selectedImageDataUrl) return;
+        
+        const { width, height } = this.videoCanvas;
+        
+        // Only render if image is loaded
+        if (!this.selectedImageElement.complete) {
+            // Wait for image to load
+            this.selectedImageElement.onload = () => {
+                this.renderSelectedImage();
+            };
+            return;
+        }
+        
+        this.videoCtx.clearRect(0, 0, width, height);
+        
+        // Calculate aspect ratios
+        const imgAspect = this.selectedImageElement.width / this.selectedImageElement.height;
+        const canvasAspect = width / height;
+        
+        let drawWidth, drawHeight, drawX, drawY;
+        
+        if (imgAspect > canvasAspect) {
+            // Image is wider - fit to width
+            drawWidth = width;
+            drawHeight = width / imgAspect;
+            drawX = 0;
+            drawY = (height - drawHeight) / 2;
+        } else {
+            // Image is taller - fit to height
+            drawWidth = height * imgAspect;
+            drawHeight = height;
+            drawX = (width - drawWidth) / 2;
+            drawY = 0;
+        }
+        
+        this.videoCtx.drawImage(this.selectedImageElement, drawX, drawY, drawWidth, drawHeight);
+    }
+    
     renderFrozen() {
         if (!this.frozenImage) return;
         
@@ -896,6 +1185,38 @@ class LaCam {
         
         canvas.width = width;
         canvas.height = height;
+        
+        // If a gallery image is selected, use it
+        if (this.selectedImage && this.selectedImageDataUrl) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    // Calculate aspect ratios
+                    const imgAspect = img.width / img.height;
+                    const canvasAspect = width / height;
+                    
+                    let drawWidth, drawHeight, drawX, drawY;
+                    
+                    if (imgAspect > canvasAspect) {
+                        // Image is wider - fit to width
+                        drawWidth = width;
+                        drawHeight = width / imgAspect;
+                        drawX = 0;
+                        drawY = (height - drawHeight) / 2;
+                    } else {
+                        // Image is taller - fit to height
+                        drawWidth = height * imgAspect;
+                        drawHeight = height;
+                        drawX = (width - drawWidth) / 2;
+                        drawY = 0;
+                    }
+                    
+                    ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
+                    resolve(canvas);
+                };
+                img.src = this.selectedImageDataUrl;
+            });
+        }
         
         if (this.isFrozen && this.frozenImage) {
             ctx.drawImage(this.frozenImage, 0, 0, width, height);
